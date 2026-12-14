@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071c2d">
+  <title>Dice Roller</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40' fill='%23071c2d' stroke='%239feaff' stroke-width='2'%3E%3Cpath d='M20 2 36 11V29L20 38 4 29V11Z M20 2V10L4 29 28 26 36 11 20 10 4 11 12 26 20 38 28 26 20 10'/%3E%3C/svg%3E">
+  <script defer src="vendor/three.min.js"></script>
+  <script defer src="landscape.js"></script>
+  <script defer src="physics.js"></script>
+  <script defer src="tray.js"></script>
+  <script defer src="finishes.js"></script>
+  <script defer src="interiors.js"></script>
+  <script defer src="dice.js"></script>
+  <script defer src="roller.js"></script>
+</head>
+<body>
+  <main>
+    <canvas id="landscape" aria-hidden="true"></canvas>
+    <a id="home" href="../" hidden aria-label="Home" title="Home">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v10H15v-7H9v7H3Z"/></svg>
+      <span>Home</span>
+    </a>
+    <nav aria-label="Tools">
+      <button id="expandColors" aria-label="Dice color" aria-haspopup="dialog">
+        <canvas width="80" height="80" aria-hidden="true"></canvas>
+        <span>Dice color</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <span class="separator"></span>
+      <button type="button" id="historyButton" aria-haspopup="dialog" aria-label="Roll history" title="Roll history">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11a8.6 8.6 0 1 1 1.7 6M3 5.7v5.6h5.6M12 7.8v4.7l3.4 2"/></svg>
+        <span>History</span>
+      </button>
+      <span class="separator"></span>
+      <button type="button" id="sound" aria-label="Dice sounds" aria-pressed="false" title="Turn on dice sounds">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4.5v15L7 15H3z"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.8 5a9 9 0 0 1 0 14"/><path class="off" d="m16.5 9.5 5 5m0-5-5 5"/></svg>
+      </button>
+      <button type="button" id="fullscreen" aria-label="Full screen" title="Full screen" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="off" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><path class="on" d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/></svg>
+      </button>
+    </nav>
+    <section id="tray" aria-label="Dice tray">
+      <div id="tiltGuide">
+        <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18m-3-3 3 3-3 3M6 9l-3 3 3 3M12 3v18m-3-3 3 3 3-3M9 6l3-3 3 3"/></svg>Drag to tilt</span>
+        <button id="level" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 1.8 6M4 5v6h6"/></svg>Level tray
+        </button>
+      </div>
+      <div id="stage" tabindex="0" role="group" aria-label="Tilt tray. Drag or use the arrow keys. Double-click or press Home to level.">
+        <canvas id="pad" aria-hidden="true"></canvas>
+        <canvas id="shadows" aria-hidden="true"></canvas>
+        <canvas id="dice" aria-hidden="true"></canvas>
+      </div>
+      <div id="picker">
+        <div class="eyebrow" id="pickerLabel">Add dice</div>
+        <div id="types" role="group" aria-labelledby="pickerLabel"></div>
+      </div>
+    </section>
+    <aside id="setup" aria-label="Roll setup">
+      <div id="readout" role="status" aria-atomic="true">
+        <div class="eyebrow" id="status">Your roll</div>
+        <div id="total"></div>
+        <button id="detailsButton" aria-haspopup="dialog" title="Roll details" hidden>
+          <span id="breakdown"></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+      </div>
+      <div id="controls">
+        <div class="pool-header">
+          <h2 id="poolLabel">Dice</h2>
+          <button type="button" id="reset" title="Clear dice and modifier">Clear all</button>
+        </div>
+        <div id="pool" role="group" aria-labelledby="poolLabel"></div>
+        <div class="field">
+          <label for="modifier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12M12 2v12M6 19h12"/></svg> Modifier</label>
+          <div class="stepper">
+            <button data-step="-1" aria-label="Decrease modifier">−</button>
+            <input id="modifier" type="number" min="-999" max="999" value="0">
+            <button data-step="1" aria-label="Increase modifier">+</button>
+          </div>
+        </div>
+      </div>
+      <button id="roll" aria-keyshortcuts="Space">
+        <svg viewBox="0 0 28 28" aria-hidden="true">
+          <g transform="rotate(-19 10 17)"><rect x="3" y="10" width="14" height="14" rx="2.8"/><path class="pips" d="M6.6 13.6h.1M10 17h.1m3.3 3.4h.1"/></g>
+          <path d="m10 6.5.5-1.7a2.7 2.7 0 0 1 3.3-1.9L23 5.4a2.7 2.7 0 0 1 1.9 3.3l-2.6 9.2a2.7 2.7 0 0 1-2.4 2"/>
+          <path class="pips" d="M20.4 8.4h.1M17.7 11.5h.1"/>
+        </svg>
+        <span>Roll dice</span>
+        <kbd aria-hidden="true">Space</kbd>
+      </button>
+    </aside>
+  </main>
+  <dialog id="gallery" aria-labelledby="galleryTitle">
+    <div class="dialog-header">
+      <h2 id="galleryTitle">Dice color</h2>
+      <button aria-label="Close color gallery">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+      </button>
+    </div>
+    <div id="samples"></div>
+  </dialog>
+  <dialog id="details" aria-labelledby="detailsTitle">
+    <div class="dialog-header">
+      <h2 id="detailsTitle">Roll details</h2>
+      <button aria-label="Close roll details" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+      </button>
+    </div>
+    <div id="results"></div>
+  </dialog>
+  <dialog id="history" aria-labelledby="historyTitle">
+    <div class="dialog-header">
+      <h2 id="historyTitle">Roll history</h2>
+      <button id="close" aria-label="Close history" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+      </button>
+    </div>
+    <ol id="entries"></ol>
+    <button id="clear">Clear history</button>
+  </dialog>
+</body>
+</html>
