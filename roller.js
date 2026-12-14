@@ -1,6 +1,6 @@
 (() => {
   const byId = id => document.getElementById(id);
-  const modifier = byId('modifier'), rollButton = byId('roll');
+  const modifiers=[byId('modifier'),byId('quickModifier')], rollButton=byId('roll');
   const types = byId('types'), sound = byId('sound');
   const gallery = byId('gallery'), samples = byId('samples'), expandColors = byId('expandColors');
   const details = byId('details'), detailsButton = byId('detailsButton');
@@ -9,6 +9,8 @@
   const history = byId('history');
   const key = 'dice-roller.history';
   const dice = Dice.create(byId('dice'));
+  const quick=byId('quickRoll'), modes=document.querySelectorAll('#quick [data-mode]');
+  let mode=null;
   let bonus = 0, rolling = false, records = [], landed;
   byId('home').hidden = location.protocol==='file:' || !location.pathname.startsWith('/dice-roller/');
 
@@ -24,7 +26,29 @@
   const icon = sides => `<svg viewBox="0 0 36 36" aria-hidden="true"><path d="${icons[sides]}"/></svg>`;
   const quantity = () => Array.from(pool.values()).reduce((n,count)=>n+count,0);
   const sign = n => n ? (n<0 ? ' − ' : ' + ') + Math.abs(n) : '';
-  const notation = () => Array.from(pool,([sides,count])=>`${count}d${sides}`).join(' + ') + sign(bonus);
+  function current() {
+    const groups=[...pool];
+    return {pool:groups,bonus,mode:D20.single(groups) ? mode : null};
+  }
+  function notation(entry) {
+    const dice=entry.mode ? `${D20.names[entry.mode]} · d20` :
+      entry.pool.map(([sides,count])=>`${count}d${sides}`).join(' + ');
+    return dice+sign(entry.bonus);
+  }
+  function setMode(value) {
+    mode=value || null;
+    for (const input of modes) input.checked=input.dataset.mode===mode;
+  }
+  quick.insertAdjacentHTML('afterbegin',icon(20));
+  function rollD20() {
+    roll({pool:[[20,1]],bonus,mode});
+  }
+  quick.addEventListener('click',rollD20);
+  for (const input of modes) input.addEventListener('change',()=>{
+    setMode(input.checked ? input.dataset.mode : null);
+    if (D20.single([...pool])) ready();
+    else updateSteps();
+  });
 
   for (const number of Object.keys(icons)) {
     const sides = Number(number);
@@ -41,13 +65,9 @@
     types.append(button);
   }
 
-  // Old entries without a pool can still be read, but only a valid set of
-  // dice can be restored to the tray for another throw.
-  function validEntry(entry) {
-    if (!Array.isArray(entry?.values) || !entry.values.length || entry.values.length>limit ||
-        !entry.values.every(Number.isInteger) || !Number.isInteger(entry.bonus) || Math.abs(entry.bonus)>999) return false;
-    if (!entry.pool) return true;
-    if (!Array.isArray(entry.pool) || entry.pool.length>tiles.size) return false;
+  function validSetup(entry) {
+    if (!Number.isInteger(entry?.bonus) || Math.abs(entry.bonus)>999 ||
+        !Array.isArray(entry.pool) || !entry.pool.length || entry.pool.length>tiles.size) return false;
     let count=0;
     const seen=new Set();
     for (const pair of entry.pool) {
@@ -57,7 +77,14 @@
       seen.add(sides);
       count+=n;
     }
-    return count===entry.values.length;
+    return count<=limit && (entry.mode==null ||
+      (typeof entry.mode==='string' && Object.hasOwn(D20.names,entry.mode) && D20.single(entry.pool)));
+  }
+  function validEntry(entry) {
+    if (!Array.isArray(entry?.values) || !entry.values.length || entry.values.length>limit ||
+        !entry.values.every(Number.isInteger)) return false;
+    if (!entry.pool) return Number.isInteger(entry.bonus);
+    return validSetup(entry) && D20.physical(entry).reduce((sum,[,n])=>sum+n,0)===entry.values.length;
   }
   try {
     const saved=JSON.parse(localStorage.getItem(key));
@@ -66,39 +93,54 @@
 
   // The toolbar needs just one preview. Defer the rest until the first visit.
   const preview=expandColors.querySelector('canvas'), pending=new Map();
-  let selected=DiceFinishes.order[0];
+  let selected=DiceFinishes.defaultIndex;
   try {
     const saved=localStorage.getItem('dice-roller.color');
     selected=DiceFinishes.order.find(i=>Dice.finishes[i].name===saved) ?? selected;
   } catch {}
   function chooseColor(index,source) {
     selected=index;
+    const {name,colors,tint}=Dice.finishes[index];
+    const theme=document.documentElement.style;
+    theme.setProperty('--accent','#'+colors[2]);
+    theme.setProperty('--tint',tint);
     const ctx=preview.getContext('2d');
     ctx.clearRect(0,0,preview.width,preview.height);
     ctx.drawImage(source,0,0,preview.width,preview.height);
-    expandColors.title=`Dice color: ${Dice.finishes[index].name}`;
+    expandColors.title=`Dice color: ${name}`;
     dice.setFinish(index);
   }
+  function selectColor(index) {
+    if (selected===index) return;
+    const button=samples.children[DiceFinishes.order.indexOf(index)];
+    const sample=button.querySelector('canvas');
+    if (pending.has(index)) {
+      dice.previews([[index,sample]]);
+      pending.delete(index);
+    }
+    samples.querySelector('[aria-pressed=true]').setAttribute('aria-pressed',false);
+    button.setAttribute('aria-pressed',true);
+    chooseColor(index,sample);
+    try { localStorage.setItem('dice-roller.color',Dice.finishes[index].name); } catch {}
+  }
   for (const index of DiceFinishes.order) {
-    const {name,tint}=Dice.finishes[index];
+    const {name,tint,colors,darkInk,liquid}=Dice.finishes[index];
     const button = document.createElement('button');
-    button.innerHTML = `<canvas aria-hidden="true"></canvas>
+    button.innerHTML = `<canvas aria-hidden="true"></canvas><span>${name}</span>
       <svg class="check" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 8 2.6 2.6L12 5.3"/></svg>`;
     button.setAttribute('aria-label',name);
     button.setAttribute('aria-pressed',index===selected);
     button.style.setProperty('--tint',tint);
+    button.style.setProperty('--ink','#'+colors[3]);
+    const backing=darkInk ? '#'+colors[2] : liquid?.[2] ?? '#'+colors[1];
+    button.style.setProperty('--backing',backing);
     const sample=button.querySelector('canvas');
     if (index===selected) {
       dice.previews([[index,sample]]);
       chooseColor(index,sample);
     } else pending.set(index,sample);
     button.addEventListener('click', () => {
-      if (selected!==index) {
-        samples.querySelector('[aria-pressed=true]').setAttribute('aria-pressed',false);
-        button.setAttribute('aria-pressed',true);
-        chooseColor(index,sample);
-        try { localStorage.setItem('dice-roller.color',name); } catch {}
-      }
+      selectColor(index);
       gallery.close();
     });
     samples.append(button);
@@ -110,6 +152,15 @@
     }
     gallery.showModal();
     samples.querySelector('[aria-pressed=true]').focus();
+  });
+  const combos=createCombos({
+    current,valid:validSetup,notation,selected:()=>selected,
+    play(entry,color) {
+      if (rolling) return;
+      selectColor(color);
+      restore(entry);
+      roll();
+    }
   });
 
   function makeRow(sides) {
@@ -146,6 +197,7 @@
     const restoreFocus=!count && rows.get(sides).contains(document.activeElement);
     if (count) pool.set(sides,count);
     else pool.delete(sides);
+    combos.showDice();
     ready();
     if (restoreFocus) tiles.get(sides).focus({preventScroll:true});
     if (!old) byId('pool').scrollTop=byId('pool').scrollHeight;
@@ -161,6 +213,7 @@
     });
   }
   function arithmetic(entry) {
+    if (entry.mode) return `${entry.values.join(' vs ')} · kept ${entry.kept}${sign(entry.bonus)}`;
     if (entry.values.length===1 && !entry.bonus) return entry.notation;
     if (entry.values.length>7) return 'Roll details';
     const expression=groups(entry).map(({values})=>{
@@ -178,7 +231,8 @@
     byId('breakdown').textContent=result ? arithmetic(result) : '';
     detailsButton.hidden=!result;
     detailsButton.setAttribute('aria-label',result ? `Roll details: ${result.notation}` : 'Roll details');
-    rollButton.querySelector('span').textContent = rolling ? 'Rolling…' : result ? 'Roll again' : 'Roll dice';
+    rollButton.querySelector('span').textContent = rolling ? 'Rolling…' :
+      result && result.notation===notation(current()) ? 'Roll again' : 'Roll dice';
   }
   function breakdown(entry) {
     const list=document.createElement('dl');
@@ -190,7 +244,9 @@
       detail.append(sum);
       list.append(term,detail);
     }
-    for (const {sides,count,values,subtotal} of groups(entry)) {
+    if (entry.mode) {
+      line(D20.names[entry.mode],entry.values.join(' vs '),entry.kept);
+    } else for (const {sides,count,values,subtotal} of groups(entry)) {
       line(`${count}d${sides}`,count>1 ? values.join(' + ') : '',subtotal);
     }
     if (entry.bonus) line('Modifier','',sign(entry.bonus).trim());
@@ -201,9 +257,20 @@
     byId('results').replaceChildren(breakdown(landed));
     details.showModal();
   });
+  function previewRoll(entry) {
+    if (entry.mode) readout(D20.names[entry.mode],'1d20'+sign(entry.bonus));
+    else readout('Your roll',entry.pool.length ? notation(entry) : 'Pick a die');
+  }
   function updateSetup() {
-    readout('Your roll',pool.size ? notation() : 'Pick a die');
+    D20.clear();
+    previewRoll(current());
     updateSteps();
+  }
+  let trayKey;
+  function prepare(entry,reset=false) {
+    const physical=D20.physical(entry), next=JSON.stringify(physical);
+    if (reset || trayKey!==next) dice.ready(physical);
+    trayKey=next;
   }
   function ready() {
     for (const [sides,row] of rows) {
@@ -220,7 +287,7 @@
       button.classList.toggle('active',pool.has(sides));
     }
     updateSetup();
-    dice.ready(pool);
+    prepare(current(),true);
   }
 
   let backgroundSize;
@@ -289,7 +356,12 @@
   function updateSteps() {
     const remaining=limit-quantity();
     rollButton.disabled=rolling || !pool.size;
-    byId('reset').disabled=rolling || (!pool.size && !bonus);
+    byId('saveCombo').disabled=rolling || !pool.size;
+    combos.setBusy(rolling);
+    quick.disabled=rolling;
+    quick.title=`Roll d20${sign(bonus)}`+(mode ? ` with ${mode}` : '');
+    for (const input of modes) input.disabled=rolling;
+    byId('reset').disabled=rolling || (!pool.size && !bonus && !mode);
     byId('pickerLabel').textContent=remaining ? 'Add dice' : `${limit} dice maximum`;
     for (const button of types.children) button.disabled=rolling || !remaining;
     for (const [sides,row] of rows) {
@@ -299,22 +371,30 @@
       field.previousElementSibling.disabled=rolling;
       field.nextElementSibling.disabled=rolling || !remaining;
     }
-    modifier.readOnly=rolling;
-    modifier.previousElementSibling.disabled=rolling || bonus<=-999;
-    modifier.nextElementSibling.disabled=rolling || bonus>=999;
+    for (const field of modifiers) {
+      if (field!==document.activeElement) field.value=bonus;
+      field.readOnly=rolling;
+      field.previousElementSibling.disabled=rolling || bonus<=-999;
+      field.nextElementSibling.disabled=rolling || bonus>=999;
+    }
   }
-  function updateModifier(commit) {
+  function updateModifier(field,commit) {
     if (rolling) return;
-    const next=Math.max(-999,Math.min(999,Math.trunc(modifier.valueAsNumber)||0));
-    if (commit) modifier.value=next;
+    const next=Math.max(-999,Math.min(999,Math.trunc(field.valueAsNumber)||0));
+    if (commit) field.value=next;
     if (bonus===next) return;
     bonus=next;
-    if (landed) dice.ready(pool);
+    if (landed) prepare(current(),true);
     updateSetup();
   }
-  modifier.addEventListener('focus',()=>modifier.select());
-  modifier.addEventListener('input',()=>updateModifier(false));
-  modifier.addEventListener('blur',()=>updateModifier(true));
+  for (const field of modifiers) {
+    field.addEventListener('focus',()=>field.select());
+    field.addEventListener('input',()=>updateModifier(field,false));
+    field.addEventListener('blur',()=>updateModifier(field,true));
+  }
+  byId('quickModifier').addEventListener('keydown',event=>{
+    if (event.key==='Enter') rollD20();
+  });
   byId('controls').addEventListener('keydown', event=>{
     if (event.key==='Enter' && event.target.matches('input')) {
       event.target.blur();
@@ -323,14 +403,16 @@
   });
   for (const button of document.querySelectorAll('[data-step]')) {
     button.addEventListener('click', () => {
-      modifier.stepUp(Number(button.dataset.step));
-      updateModifier(true);
+      const field=button.parentElement.querySelector('input');
+      field.stepUp(Number(button.dataset.step));
+      updateModifier(field,true);
     });
   }
   byId('reset').addEventListener('click',()=>{
+    combos.showDice();
     pool.clear();
+    setMode(null);
     bonus=0;
-    modifier.value=0;
     ready();
   });
 
@@ -342,45 +424,58 @@
     expandColors.disabled=value;
     updateSteps();
   }
-  function roll() {
+  function roll(shortcut) {
     if (rolling || document.querySelector('dialog[open]')) return;
     if (document.activeElement.matches('input')) document.activeElement.blur();
-    if (!pool.size) return;
+    const entry=shortcut || current();
+    if (!entry.pool.length) return;
+    D20.clear();
+    prepare(entry);
     setRolling(true);
-    readout('Your roll',notation());
+    previewRoll(entry);
     dice.roll(values => {
-      const total = values.reduce((sum,value) => sum+value,bonus);
-      const result = { notation:notation(), pool:[...pool], values, bonus, total, at:new Date().toISOString() };
+      const result={...entry,notation:notation(entry),values,at:new Date().toISOString()};
+      const {total,kept}=D20.resolve(result);
+      result.total=total;
+      result.kept=kept;
       records.unshift(result);
       records.length = Math.min(records.length,50);
       save();
       setRolling(false);
-      readout('Total',total,result);
+      const natural=kept===1 || kept===20;
+      const label=natural ? `Natural ${kept}` : D20.names[entry.mode] || 'Total';
+      readout(label,total,result);
+      D20.react(kept,sound.getAttribute('aria-pressed')==='true');
       if (history.open) listHistory();
     }, hit);
   }
-  rollButton.addEventListener('click',roll);
+  rollButton.addEventListener('click',()=>roll());
   let tabbing = false;
   document.addEventListener('pointerdown', () => { tabbing = false; });
   document.addEventListener('keydown', event => {
     if (event.key==='Tab') tabbing = true;
     if (event.code!=='Space' || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return;
-    if (tabbing && event.target.matches('button') && event.target!==rollButton) return;
+    if (event.target.matches('input[type=checkbox]') ||
+        (tabbing && event.target.matches('button') && event.target!==rollButton)) return;
     event.preventDefault();
     if (!event.repeat) roll();
   });
 
-  function reroll(entry) {
-    if (rolling) return;
-    history.close();
+  function restore(entry) {
     pool.clear();
+    setMode(entry.mode);
     for (const [sides,count] of entry.pool) pool.set(sides,count);
     bonus=entry.bonus;
-    modifier.value=bonus;
     // A saved roll may use the same dice in a different order.
     rows.clear();
     byId('pool').replaceChildren();
     ready();
+  }
+  function reroll(entry) {
+    if (rolling) return;
+    history.close();
+    combos.showDice();
+    restore(entry);
     roll();
   }
   function listHistory() {
@@ -425,7 +520,7 @@
     history.showModal();
     byId('entries').scrollTop = 0;
   });
-  for (const dialog of [history,gallery,details]) {
+  for (const dialog of [history,gallery,details,byId('comboDialog')]) {
     dialog.querySelector('.dialog-header button').addEventListener('click',()=>dialog.close());
     dialog.addEventListener('click',event=>{
       if (event.target!==dialog) return;
@@ -453,13 +548,14 @@
     if (enabled) {
       audio ||= new AudioContext();
       audio.resume();
-    }
+      D20.loadSound();
+    } else D20.quiet();
     sound.setAttribute('aria-pressed',enabled);
     sound.title = `Turn ${enabled ? 'off' : 'on'} dice sounds`;
   });
-  function hit(strength) {
+  function hit(strength,count) {
     if (!audio || sound.getAttribute('aria-pressed')!=='true') return;
-    const amount = Math.min(quantity(),2);
+    const amount = Math.min(count,2);
     for (let i=0; i<amount; i++) {
       const buffer = audio.createBuffer(1,Math.floor(.056*audio.sampleRate),audio.sampleRate);
       const data = buffer.getChannelData(0);

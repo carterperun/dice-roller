@@ -19,10 +19,13 @@ const DiceFinishes = (() => {
     { name:'Aurora', tint:'#14f5ba49', colors:['011732','026052','5affe4','eeffcf'], transmission:.27,
       liquid:['#9affef','#04efac','#008e91','#402897'], spark:'#d0fffd' },
     { name:'Sunblight', tint:'#ff7f184f', colors:['2d0610','9b230a','ffb334','fff5ce'], transmission:.19,
-      liquid:['#fff695','#ffb109','#f04c06','#ab1021'], spark:'#ffdc72' }
+      liquid:['#fff695','#ffb109','#f04c06','#ab1021'], spark:'#ffdc72' },
+    { name:'Citrine', tint:'#ffdb245c', colors:['ae6200','f7ce06','fff890','452603'], transmission:.16,
+      darkInk:true, spark:'#fff7ab' }
   ];
-  // Material IDs are also used by the shader; only change their presentation order.
-  const order = [2,6,5,4,0,8,9,3,7,10,1];
+  // Keep the shader IDs and starting color independent of gallery order.
+  const defaultIndex = 2; // Glacier
+  const order = [8,1,7,10,11,3,9,2,5,0,4,6];
   const tiles = new Map();
   const tau = Math.PI*2;
   function tile(index) {
@@ -170,5 +173,5 @@ const DiceFinishes = (() => {
       }
     }
   }
-  return { list, order, tile };
+  return { list, order, defaultIndex, tile };
 })();

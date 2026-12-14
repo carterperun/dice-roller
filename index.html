@@ -14,6 +14,8 @@
   <script defer src="finishes.js"></script>
   <script defer src="interiors.js"></script>
   <script defer src="dice.js"></script>
+  <script defer src="d20.js"></script>
+  <script defer src="combos.js"></script>
   <script defer src="roller.js"></script>
 </head>
 <body>
@@ -43,19 +45,44 @@
       </button>
     </nav>
     <section id="tray" aria-label="Dice tray">
-      <div id="tiltGuide">
-        <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18m-3-3 3 3-3 3M6 9l-3 3 3 3M12 3v18m-3-3 3 3 3-3M9 6l3-3 3 3"/></svg>Drag to tilt</span>
-        <button id="level" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 1.8 6M4 5v6h6"/></svg>Level tray
-        </button>
+      <div id="trayTools">
+        <div id="quick" role="group" aria-label="Quick d20 roll">
+          <button id="quickRoll">Roll d20</button>
+          <div class="stepper">
+            <button data-step="-1" aria-label="Decrease d20 modifier">−</button>
+            <input id="quickModifier" aria-label="Quick d20 modifier" type="number" min="-999" max="999" value="0">
+            <button data-step="1" aria-label="Increase d20 modifier">+</button>
+          </div>
+          <label title="Roll two d20s and keep the higher one">
+            <input type="checkbox" data-mode="advantage" aria-label="Advantage" autocomplete="off">
+            <span>Adv<span>antage</span></span>
+          </label>
+          <label title="Roll two d20s and keep the lower one">
+            <input type="checkbox" data-mode="disadvantage" aria-label="Disadvantage" autocomplete="off">
+            <span>Disadv<span>antage</span></span>
+          </label>
+        </div>
+        <div id="tiltGuide">
+          <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18m-3-3 3 3-3 3M6 9l-3 3 3 3M12 3v18m-3-3 3 3 3-3M9 6l3-3 3 3"/></svg>Drag to tilt</span>
+          <button id="level" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 1.8 6M4 5v6h6"/></svg>Level tray
+          </button>
+        </div>
       </div>
       <div id="stage" tabindex="0" role="group" aria-label="Tilt tray. Drag or use the arrow keys. Double-click or press Home to level.">
         <canvas id="pad" aria-hidden="true"></canvas>
         <canvas id="shadows" aria-hidden="true"></canvas>
         <canvas id="dice" aria-hidden="true"></canvas>
+        <div id="reaction" aria-hidden="true"></div>
       </div>
       <div id="picker">
-        <div class="eyebrow" id="pickerLabel">Add dice</div>
+        <div id="pickerHeader">
+          <div class="eyebrow" id="pickerLabel">Add dice</div>
+          <button type="button" id="reset" title="Clear dice and modifier">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 13 10-10a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3L11 21H8l-5-5a2 2 0 0 1 0-3ZM7 9l8 8M11 21h10"/></svg>
+            Clear all
+          </button>
+        </div>
         <div id="types" role="group" aria-labelledby="pickerLabel"></div>
       </div>
     </section>
@@ -70,30 +97,63 @@
       </div>
       <div id="controls">
         <div class="pool-header">
-          <h2 id="poolLabel">Dice</h2>
-          <button type="button" id="reset" title="Clear dice and modifier">Clear all</button>
+          <div id="tabs" role="tablist" aria-label="Roll setup">
+            <button id="poolLabel" role="tab" aria-selected="true" aria-controls="builder">Dice</button>
+            <button id="savedTab" role="tab" aria-selected="false" aria-controls="savedPanel" tabindex="-1">Saved</button>
+          </div>
+          <button id="saveCombo" aria-label="Save combination" aria-haspopup="dialog" title="Save this combination">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4.5Z"/></svg>
+          </button>
         </div>
-        <div id="pool" role="group" aria-labelledby="poolLabel"></div>
-        <div class="field">
-          <label for="modifier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12M12 2v12M6 19h12"/></svg> Modifier</label>
-          <div class="stepper">
-            <button data-step="-1" aria-label="Decrease modifier">−</button>
-            <input id="modifier" type="number" min="-999" max="999" value="0">
-            <button data-step="1" aria-label="Increase modifier">+</button>
+        <div id="builder" role="tabpanel" aria-labelledby="poolLabel">
+          <div id="pool" role="group" aria-labelledby="poolLabel"></div>
+          <div class="field">
+            <label for="modifier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12M12 2v12M6 19h12"/></svg> Modifier</label>
+            <div class="stepper">
+              <button data-step="-1" aria-label="Decrease modifier">−</button>
+              <input id="modifier" type="number" min="-999" max="999" value="0">
+              <button data-step="1" aria-label="Increase modifier">+</button>
+            </div>
           </div>
         </div>
+        <div id="savedPanel" role="tabpanel" aria-labelledby="savedTab" hidden>
+          <ul id="combos"></ul>
+          <p id="emptyCombos">Build a roll in Dice, then tap the bookmark to save it.</p>
+        </div>
       </div>
-      <button id="roll" aria-keyshortcuts="Space">
+      <button id="roll" aria-keyshortcuts="Space" title="Roll with Space">
         <svg viewBox="0 0 28 28" aria-hidden="true">
           <g transform="rotate(-19 10 17)"><rect x="3" y="10" width="14" height="14" rx="2.8"/><path class="pips" d="M6.6 13.6h.1M10 17h.1m3.3 3.4h.1"/></g>
           <path d="m10 6.5.5-1.7a2.7 2.7 0 0 1 3.3-1.9L23 5.4a2.7 2.7 0 0 1 1.9 3.3l-2.6 9.2a2.7 2.7 0 0 1-2.4 2"/>
           <path class="pips" d="M20.4 8.4h.1M17.7 11.5h.1"/>
         </svg>
         <span>Roll dice</span>
-        <kbd aria-hidden="true">Space</kbd>
       </button>
     </aside>
   </main>
+  <dialog id="comboDialog" aria-labelledby="comboTitle">
+    <form id="comboForm">
+      <div class="dialog-header">
+        <h2 id="comboTitle">Save combination</h2>
+        <button type="button" aria-label="Close combination editor">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+        </button>
+      </div>
+      <div class="combo-fields">
+        <div id="comboFormula"></div>
+        <label id="replaceLabel"><input id="replaceDice" type="checkbox"><span></span></label>
+        <label for="comboName">Name</label>
+        <input id="comboName" required maxlength="40" type="text" autocomplete="off" placeholder="e.g. Fireball" autofocus>
+        <div class="color-label">Dice color <span id="comboColorName"></span></div>
+        <div id="comboColors" role="group" aria-label="Combination dice color"></div>
+        <div id="comboError" role="alert"></div>
+        <div class="combo-actions">
+          <button type="button" id="deleteCombo">Delete</button>
+          <button type="submit" id="storeCombo">Save</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
   <dialog id="gallery" aria-labelledby="galleryTitle">
     <div class="dialog-header">
       <h2 id="galleryTitle">Dice color</h2>

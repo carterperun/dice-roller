@@ -283,6 +283,11 @@ const Dice = (() => {
         float t = 33.*f+10.*k+6.*P.y;
         body += .098*cos(t);
         shine = .31*pow(abs(sin(t)),17.) + .35*exp(-vein*41.);
+      } else if (style == 11.) {
+        // Citrine: layers of golden quartz with fine, pale seams.
+        float band = 5.*(P.y+.56*P.x)+12.*k+3.*g;
+        body = .36+.37*f+.09*cos(band)+.12*(g-.5);
+        shine = .42*exp(-abs(sin(band))*17.)+.28*exp(-vein*48.);
       } else if (style > 8.5) {
         body = .31+.20*sin(f*14.+g*4.)+.15*k;
         shine = .20*exp(-vein*38.);
@@ -509,7 +514,7 @@ const Dice = (() => {
       }
     }
 
-    let pieces=[], style=DiceFinishes.order[0], tail, rolling=false;
+    let pieces=[], style=DiceFinishes.defaultIndex, tail, rolling=false;
     let width, height, ratio;
     function resize() {
       const w=canvas.clientWidth, h=canvas.clientHeight, scale=Math.min(devicePixelRatio,2);
@@ -564,6 +569,7 @@ const Dice = (() => {
     }
     function setFinish(index) {
       style=index;
+      tray.setAccent('#'+finishes[index].colors[2]);
       if (!pieces.length) return;
       for (const mesh of pieces) {
         interiors.settle(mesh);
@@ -607,12 +613,21 @@ const Dice = (() => {
       const sim=DicePhysics.create(pieces.map(mesh=>shapes.get(mesh.userData.kind).hull),tray.up);
       sim.throwDice();
       const instant=reduced.matches;
+      // The simulation ticks at 150 Hz. Blend its last two poses for the screen's
+      // actual refresh rate, then use the exact settled pose for the result.
+      const prior=instant ? null : sim.bodies.map(b=>({pos:b.pos.clone(),q:b.q.clone()}));
       let previous=performance.now(), elapsed=0, lastHit=-Infinity;
       function frame(now) {
         elapsed+=instant ? 8 : Math.min(.1,Math.max(0,(now-previous)/1000));
         previous=now;
         let impact=0;
         while (elapsed>=DicePhysics.dt && !sim.done()) {
+          if (prior && elapsed<2*DicePhysics.dt) {
+            for (let i=0;i<prior.length;i++) {
+              prior[i].pos.copy(sim.bodies[i].pos);
+              prior[i].q.copy(sim.bodies[i].q);
+            }
+          }
           impact=Math.max(impact,sim.step());
           if (finishes[style].spark) interiors.tick(DicePhysics.dt);
           if (!instant && finishes[style].liquid) {
@@ -621,16 +636,24 @@ const Dice = (() => {
           elapsed-=DicePhysics.dt;
         }
         if (!instant && impact>2.4 && now-lastHit>65) {
-          hit(Math.min(1,impact/14));
+          hit(Math.min(1,impact/14),pieces.length);
           lastHit=now;
         }
+        const settled=sim.done(), blend=elapsed/DicePhysics.dt;
         sim.bodies.forEach((body,i)=>{
-          if (reduced.matches && finishes[style].liquid) interiors.settle(pieces[i]);
-          pieces[i].quaternion.copy(body.q);
-          pieces[i].position.copy(body.pos).multiplyScalar(sim.scale);
+          const mesh=pieces[i];
+          if (settled || !prior) {
+            if (instant && finishes[style].liquid) interiors.settle(mesh);
+            mesh.quaternion.copy(body.q);
+            mesh.position.copy(body.pos);
+          } else {
+            mesh.quaternion.slerpQuaternions(prior[i].q,body.q,blend);
+            mesh.position.lerpVectors(prior[i].pos,body.pos,blend);
+          }
+          mesh.position.multiplyScalar(sim.scale);
         });
         render();
-        if (!sim.done()) return requestAnimationFrame(frame);
+        if (!settled) return requestAnimationFrame(frame);
         rolling=false;
         shimmer();
         const faces=sim.bodies.map(DicePhysics.value);

@@ -12,6 +12,15 @@ function createTray(pad,shadows) {
   const vertical=new THREE.Vector3(0,0,1), up=vertical.clone();
   const v=new THREE.Vector3();
   let w,h,scale;
+  let accent='#adf7ff';
+  function setAccent(color) {
+    if (color===accent) return;
+    accent=color;
+    if (w) {
+      ctx.clearRect(0,0,w,h);
+      paint();
+    }
+  }
   function project(a,b,z=0) {
     v.set(a,b,z).project(camera);
     return [(1+v.x)*w/2,(1-v.y)*h/2];
@@ -61,7 +70,7 @@ function createTray(pad,shadows) {
     const tau=2*Math.PI;
     const motif=(u,v)=>project(u*x/7,v*y/4.6);
     const point=(r,a)=>motif(r*Math.cos(a),r*Math.sin(a));
-    const ice='#99d9f47d', cool='#8fdbff40';
+    const ice=accent+'70', cool=accent+'36';
     const ring=(r,color,weight=1)=>stroke(Array.from({length:192},(_,i)=>point(r,i*tau/192)),color,weight);
     ring(3.76,cool); ring(3.54,ice,1.2); ring(3.46,cool); ring(2.63,cool);
     for (let i=0;i<120;i++) {
@@ -76,12 +85,12 @@ function createTray(pad,shadows) {
         stroke([at(base+len,-len),at(base,0),at(base+len,len)],ice,1.4,false);
       }
       const tip=[at(4.04,0),at(3.48,.14),at(3.1,0),at(3.48,-.14)];
-      polygon(tip,'#b0edff52');
+      polygon(tip,accent+'52');
       stroke(tip,ice);
       stroke([point(2.41,b),point(1.36,a),point(2.41,b-tau/6)],cool,1.5,false);
       const crystal=[point(3.26,b),point(2.68,b+.08),point(2.28,b),point(2.68,b-.08)];
       stroke(crystal,ice);
-      polygon(crystal,'#a3e8fb24');
+      polygon(crystal,accent+'24');
     }
     for (const sign of [-1,1]) {
       stroke([motif(sign*4.06,0),motif(sign*6.33,0)],ice);
@@ -166,9 +175,9 @@ function createTray(pad,shadows) {
     polygon(bed,fabric);
     snowflake();
     for (let i=0;i<26;i++) stroke(bed,'#0404180e',scale*(.06+i*.054));
-    stroke(rim(-.27),'#79cae278',1.1);
+    stroke(rim(-.27),accent+'7a',1.1);
     ctx.setLineDash([.079*scale,.066*scale]);
-    stroke(rim(-.165),'#b6dae6a6',1.25);
+    stroke(rim(-.165),accent+'a6',1.25);
     ctx.restore();
     stroke(inner,'#081729',2);
     stroke(rim(.021,1),silver,1.2);
@@ -177,11 +186,11 @@ function createTray(pad,shadows) {
       const [px,py]=mix(rail[i],rail[(i+1)%8],.5);
       const unit=scale*.17;
       const diamond=[[px,py-unit],[px+unit,py],[px,py+unit],[px-unit,py]];
-      polygon(diamond,gradient(diamond[0],diamond[2],['#edffff','#80a9c3','#a7efff']));
+      polygon(diamond,gradient(diamond[0],diamond[2],['#edffff','#80a9c3',accent]));
       stroke(diamond,'#030f24',1.3);
-      polygon(diamond.map(p=>mix(p,[px,py],.24)),'#177faa');
-      halo(ctx,[px,py],unit*2.3,unit*2.3,'#59f8ff46');
-      halo(ctx,[px-unit*.15,py-unit*.19],unit*.57,unit*.53,'#dfffffff');
+      polygon(diamond.map(p=>mix(p,[px,py],.24)),accent);
+      halo(ctx,[px,py],unit*2.6,unit*2.6,accent+'68');
+      halo(ctx,[px-unit*.15,py-unit*.19],unit*.57,unit*.53,'#ffffff');
     }
   }
 
@@ -281,5 +290,5 @@ function createTray(pad,shadows) {
     }
     light.restore();
   }
-  return { camera, up, toTray, toWorld, setTilt, resize, shade };
+  return { camera, up, toTray, toWorld, setTilt, setAccent, resize, shade };
 }
